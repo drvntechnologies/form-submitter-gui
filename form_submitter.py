@@ -21,6 +21,7 @@ import re
 import string
 import sys
 import time
+import urllib.parse
 from datetime import datetime
 from pathlib import Path
 from urllib.parse import urljoin, urlparse
@@ -79,6 +80,7 @@ DEFAULTS = {
     "concurrency": 1,
     "max_sites": 0,             # 0 = no limit
     "proxies": [],
+    "proxy_file": None,         # optional file with one proxy per line (# comments and blank lines ignored)
     "dedupe_by_domain": True,
     "resume": True,
     "retry_statuses": [],       # e.g. [error] to retry errored sites on resume
@@ -411,6 +413,80 @@ def load_config(path: Path) -> dict:
     return cfg
 
 
+# ---------------------------------------------------------------------------
+# Proxies
+# ---------------------------------------------------------------------------
+def parse_proxy(p) -> dict:
+    """Turn a proxy string into Playwright's proxy dict ({"server", "username"?, "password"?}).
+
+    Accepts http://host:port, https://host:port, http://user:pass@host:port, socks5://host:port,
+    socks5://user:pass@host:port, host:port and host:port:user:pass. Credentials are moved out of
+    the URL into username/password (URL-decoded), because Playwright ignores them inside "server".
+    """
+    if isinstance(p, dict):
+        out = dict(p)
+        if "server" not in out:
+            raise ValueError(f"proxy is missing 'server': {p!r}")
+        return out
+    s = str(p).strip()
+    if not s:
+        raise ValueError("empty proxy")
+    if "://" not in s:
+        parts = s.split(":")
+        if len(parts) == 4:  # host:port:user:pass
+            s = f"http://{urllib.parse.quote(parts[2])}:{urllib.parse.quote(parts[3])}@{parts[0]}:{parts[1]}"
+        else:
+            s = "http://" + s
+    u = urllib.parse.urlsplit(s)
+    scheme = (u.scheme or "http").lower()
+    if scheme not in ("http", "https", "socks4", "socks5"):
+        raise ValueError(f"unsupported proxy type '{scheme}' in {s!r}")
+    if not u.hostname:
+        raise ValueError(f"proxy has no host: {s!r}")
+    host = u.hostname
+    if ":" in host and not host.startswith("["):
+        host = f"[{host}]"  # IPv6
+    port = u.port
+    proxy = {"server": f"{scheme}://{host}:{port}" if port else f"{scheme}://{host}"}
+    if u.username:
+        proxy["username"] = urllib.parse.unquote(u.username)
+    if u.password is not None:
+        proxy["password"] = urllib.parse.unquote(u.password)
+    return proxy
+
+
+def read_proxy_file(path: Path) -> list[str]:
+    """One proxy per line; blank lines and lines starting with # are ignored."""
+    out = []
+    for line in path.read_text(encoding="utf-8-sig").splitlines():
+        line = line.strip()
+        if line and not line.startswith("#"):
+            out.append(line)
+    return out
+
+
+def proxy_entries(cfg: dict, base: Path) -> list:
+    """Raw proxy entries from 'proxies' plus 'proxy_file' (if set)."""
+    raw = [p for p in (cfg.get("proxies") or []) if isinstance(p, dict) or str(p).strip()]
+    pf = cfg.get("proxy_file")
+    if pf:
+        path = resolve(str(pf), base)
+        if not path.exists():
+            raise SystemExit(f"Proxy file not found: {path}")
+        raw += read_proxy_file(path)
+    return raw
+
+
+def load_proxies(cfg: dict, base: Path) -> list[dict]:
+    out = []
+    for p in proxy_entries(cfg, base):
+        try:
+            out.append(parse_proxy(p))
+        except ValueError as e:
+            raise SystemExit(f"Bad proxy in config: {e}")
+    return out
+
+
 def resolve(p: str, base: Path) -> Path:
     pp = Path(p).expanduser()
     return pp if pp.is_absolute() else base / pp
@@ -544,6 +620,7 @@ class Submitter:
         self.lock = asyncio.Lock()
         self.deferred_manual: list[dict] = []
         self.proxy_i = 0
+        self.proxies = load_proxies(cfg, base)
         self.variant_i = 0
         self.processed = 0
         self.counts: dict[str, int] = {}
@@ -634,20 +711,14 @@ class Submitter:
 
     # ---------- helpers ----------
     def next_proxy(self):
-        proxies = self.cfg.get("proxies") or []
+        proxies = getattr(self, "proxies", None)
+        if proxies is None:
+            proxies = load_proxies(self.cfg, self.base)
         if not proxies:
             return None
         p = proxies[self.proxy_i % len(proxies)]
         self.proxy_i += 1
-        if isinstance(p, dict):
-            return p
-        u = urlparse(p if "://" in p else "http://" + p)
-        out = {"server": f"{u.scheme}://{u.hostname}:{u.port}" if u.port else f"{u.scheme}://{u.hostname}"}
-        if u.username:
-            out["username"] = u.username
-        if u.password:
-            out["password"] = u.password
-        return out
+        return p
 
     def pick_message(self, row: dict) -> tuple[str, str, int]:
         variants = [{"subject": self.cfg.get("subject", ""), "message": self.cfg.get("message", "")}]

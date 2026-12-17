@@ -36,6 +36,8 @@ The app opens in its own window using the Mac's built-in WebKit (pywebview). If 
 - **Dry run / Live · send:** a switch at the top right. **Dry run is always selected when the app opens.** The pill in the title bar and the panel say clearly whether the run will only fill forms or will actually send. Live mode asks you to confirm before it starts, and turns the button red.
 - **Captcha sites:** "Skip and list them" or "Manual: I solve it myself". Captchas are never solved automatically.
 - **Limit** and **Resume** (skip sites already done).
+- **Proxies (optional):** a collapsible section under the default message. Paste proxies one per line (`http://host:port`, `http://user:pass@host:port`, `socks5://host:port`), and/or pick a proxy file with **Choose…** (one proxy per line; blank lines and `#` comments are ignored). The badge shows how many proxies are loaded. Proxies are rotated per site. Usernames and passwords in the proxy URL are passed to the browser correctly.
+- **Speed & pacing:** a collapsible section with *Sites at the same time* (concurrency), the min/max delay between sites, page load timeout, confirmation wait, and *Skip images & fonts* (faster). **Save settings** (or starting a run) writes these and the proxies to `config.yaml` and keeps its comments.
 - **Start / Stop.** Stop ends the run; results saved so far are kept, and Resume continues later.
 - **Progress:** a progress bar, counts per status, and a table with each site's status, whether it used the CSV pitch or the default, details, and a **Screenshot** link.
 - **Results:** buttons to open the results CSV, the screenshots folder, captcha_sites.csv, or the project folder.
@@ -141,6 +143,7 @@ In `config.yaml`:
 - `concurrency`: sites at the same time (default 1).
 - `max_sites`: stop after this many sites per run (0 = no limit).
 - `proxies`: optional list like `"http://user:pass@host:port"`, rotated per site.
+- `proxy_file`: optional text file with more proxies, one per line (blank lines and `#` comments ignored). Merged with `proxies`.
 
 ## Running in the background on a schedule (optional)
 

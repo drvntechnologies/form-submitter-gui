@@ -9,6 +9,8 @@ const S = {
   run: null,
   lastState: "idle",
   browseDir: "",
+  browseKind: "csv",     // csv | proxy
+  proxyFileCount: null,
 };
 
 async function api(path, body) {
@@ -42,6 +44,14 @@ function formData() {
     pitch_column: S.pitch,
     captcha_mode: $("captchaMode").value,
     resume: $("resume").checked,
+    proxies: proxyLines(),
+    proxy_file: $("proxy_file").value.trim(),
+    concurrency: $("concurrency").value,
+    delay_min: $("delay_min").value,
+    delay_max: $("delay_max").value,
+    page_timeout: $("page_timeout").value,
+    success_wait: $("success_wait").value,
+    block_resources: $("block_resources").checked,
     limit: $("limit").value ? parseInt($("limit").value, 10) : 0,
     live: S.mode === "live",
   };
@@ -67,10 +77,51 @@ async function init() {
   $("message").value = c.message || "";
   $("captchaMode").value = c.captcha_mode || "skip";
   $("resume").checked = c.resume !== false;
+  $("proxies").value = (c.proxies || []).join("\n");
+  $("proxy_file").value = c.proxy_file || "";
+  S.proxyFileCount = c.proxy_file_count;
+  for (const k of ["concurrency", "delay_min", "delay_max", "page_timeout", "success_wait"]) $(k).value = c[k] ?? "";
+  $("block_resources").checked = !!c.block_resources;
+  updateProxyBadge();
+  updateSpeedHint();
+  if ((c.proxies || []).length || c.proxy_file) $("proxyDetails").open = true;
   setMode("dry");
   await inspectCsv();
   renderRun(st.run);
   poll();
+}
+
+
+// ---------------- proxies & speed ----------------
+function proxyLines() {
+  return $("proxies").value.split(/\r?\n/).map((l) => l.trim()).filter((l) => l && !l.startsWith("#"));
+}
+
+function updateProxyBadge() {
+  const n = proxyLines().length;
+  let total = n;
+  let txt = n + (n === 1 ? " proxy" : " proxies");
+  const pf = $("proxy_file").value.trim();
+  if (pf) {
+    if (S.proxyFileCount === -1 || S.proxyFileCount == null) txt += " + file not found";
+    else { total += S.proxyFileCount; txt = total + (total === 1 ? " proxy" : " proxies") + " (" + n + " in list + " + S.proxyFileCount + " in file)"; }
+  }
+  $("proxyBadge").textContent = txt;
+}
+
+async function refreshProxyFileCount() {
+  const pf = $("proxy_file").value.trim();
+  if (!pf) { S.proxyFileCount = null; updateProxyBadge(); return; }
+  try {
+    const r = await api("/api/proxy_file_count?path=" + encodeURIComponent(pf));
+    S.proxyFileCount = r.count;
+  } catch (e) { S.proxyFileCount = -1; }
+  updateProxyBadge();
+}
+
+function updateSpeedHint() {
+  const c = $("concurrency").value || 1;
+  $("speedHint").textContent = c + " at a time · " + ($("delay_min").value || 0) + "–" + ($("delay_max").value || 0) + "s delay";
 }
 
 // ---------------- CSV ----------------
@@ -168,14 +219,27 @@ function showPreviewModal(p) {
 }
 
 // ---------------- file browser ----------------
-async function openBrowser(dir) {
-  const r = await api("/api/list_csv?dir=" + encodeURIComponent(dir || ""));
+async function openBrowser(dir, kind) {
+  if (kind) S.browseKind = kind;
+  const proxy = S.browseKind === "proxy";
+  $("fileModalTitle").textContent = proxy ? "Choose a proxy file" : "Choose a CSV";
+  $("uploadBtn").hidden = proxy;
+  $("manualPath").placeholder = proxy ? "Or paste a full path, e.g. /Users/you/proxies.txt" : "Or paste a full path, e.g. /Users/you/Downloads/gmaps.csv";
+  const r = await api("/api/list_csv?dir=" + encodeURIComponent(dir || "") + "&kind=" + (proxy ? "proxy" : "csv"));
   S.browseDir = r.dir;
   S.home = r.home;
   S.parent = r.parent;
   $("dirLabel").textContent = r.dir;
-  $("fileList").innerHTML = r.items.map((it) => '<div class="fileitem" data-path="' + esc(it.path) + '" data-dir="' + (it.dir ? 1 : 0) + '"><span class="k">' + (it.dir ? "▸" : "▤") + "</span>" + esc(it.name) + "</div>").join("") || '<div class="fileitem"><span class="hint">No folders or CSV files here.</span></div>';
+  $("fileList").innerHTML = r.items.length ? r.items.map((it) => '<div class="fileitem" data-path="' + esc(it.path) + '" data-dir="' + (it.dir ? 1 : 0) + '"><span class="k">' + (it.dir ? "▸" : "▤") + "</span>" + esc(it.name) + "</div>").join("") : '<div class="fileitem"><span class="hint">No folders or ' + (proxy ? "text" : "CSV") + ' files here.</span></div>';
   $("fileModal").hidden = false;
+}
+
+function useProxyFile(path) {
+  const root = "";
+  $("proxy_file").value = path;
+  $("fileModal").hidden = true;
+  $("proxyDetails").open = true;
+  refreshProxyFileCount();
 }
 
 async function useCsv(path) {
@@ -289,15 +353,19 @@ window.addEventListener("DOMContentLoaded", () => {
   $("segDry").onclick = () => setMode("dry");
   $("segLive").onclick = () => setMode("live");
   $("pitchSelect").onchange = (e) => { S.pitch = e.target.value; inspectCsv(); };
-  $("chooseBtn").onclick = () => openBrowser("");
+  $("chooseBtn").onclick = () => openBrowser("", "csv");
+  $("pfChoose").onclick = () => openBrowser("", "proxy");
+  $("proxies").oninput = updateProxyBadge;
+  $("proxy_file").oninput = () => { clearTimeout(S.pfTimer); S.pfTimer = setTimeout(refreshProxyFileCount, 350); };
+  ["concurrency", "delay_min", "delay_max"].forEach((k) => ($(k).oninput = updateSpeedHint));
   $("upBtn").onclick = () => openBrowser(S.parent);
   $("homeBtn").onclick = () => openBrowser(S.home);
   $("fileList").onclick = (e) => {
     const it = e.target.closest(".fileitem");
     if (!it || !it.dataset.path) return;
-    if (it.dataset.dir === "1") openBrowser(it.dataset.path); else useCsv(it.dataset.path);
+    if (it.dataset.dir === "1") openBrowser(it.dataset.path); else if (S.browseKind === "proxy") useProxyFile(it.dataset.path); else useCsv(it.dataset.path);
   };
-  $("manualUse").onclick = () => { if ($("manualPath").value.trim()) useCsv($("manualPath").value.trim()); };
+  $("manualUse").onclick = () => { const v = $("manualPath").value.trim(); if (!v) return; if (S.browseKind === "proxy") useProxyFile(v); else useCsv(v); };
   $("uploadBtn").onclick = () => $("fileInput").click();
   $("fileInput").onchange = (e) => uploadFile(e.target.files[0]);
   const dz = $("dropZone");

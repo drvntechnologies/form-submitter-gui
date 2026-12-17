@@ -253,3 +253,14 @@ tr.empty td { text-align: center; color: var(--text-3); padding: 22px; }
 .toast[hidden] { display: none; }
 
 @media (max-width: 980px) { .layout { grid-template-columns: 1fr; } body { overflow: auto; } .window { height: auto; min-height: 100vh; } }
+
+/* ---------- proxies & speed ---------- */
+textarea.mono { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 12px; min-height: 84px; }
+.pair { display: flex; gap: 8px; align-items: center; }
+.pair input { min-width: 0; flex: 1; }
+.pair .btn { flex: none; }
+.badge { font-size: 11px; padding: 2px 8px; border-radius: 999px; background: rgba(255,255,255,.1); color: var(--text-2); border: 1px solid var(--hairline); margin-left: 4px; }
+#connCard details.more + details.more { margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--hairline); }
+#connCard .field { margin-top: 8px; }
+.speed-grid { margin-top: 8px; }
+.speed-switch { align-self: end; padding-bottom: 9px; }

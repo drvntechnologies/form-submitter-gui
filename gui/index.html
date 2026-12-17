@@ -81,6 +81,30 @@
           <span class="saved" id="savedNote"></span>
         </div>
       </div>
+
+      <div class="card glass" id="connCard">
+        <details class="more" id="proxyDetails">
+          <summary>Proxies (optional) <span class="badge" id="proxyBadge">0 proxies</span></summary>
+          <label class="field"><span>Proxy list <em class="hint">one per line, rotated per site</em></span><textarea id="proxies" class="mono" rows="4" spellcheck="false" placeholder="http://host:port&#10;http://user:pass@host:port&#10;socks5://host:port"></textarea></label>
+          <label class="field"><span>Proxy file <em class="hint">optional, one proxy per line (# comments ignored)</em></span>
+            <div class="pair"><input id="proxy_file" spellcheck="false" placeholder="e.g. proxies.txt"><button class="btn" id="pfChoose">Choose…</button></div>
+          </label>
+          <div class="hint" id="proxyNote">Leave empty to connect directly. Proxies are saved to config.yaml with Save settings.</div>
+        </details>
+
+        <details class="more" id="speedDetails">
+          <summary>Speed &amp; pacing <span class="hint" id="speedHint"></span></summary>
+          <div class="grid2 speed-grid">
+            <label class="field"><span>Sites at the same time</span><input id="concurrency" type="number" min="1" step="1"></label>
+            <label class="field"><span>Page load timeout (s)</span><input id="page_timeout" type="number" min="1" step="1"></label>
+            <label class="field"><span>Delay between sites, min (s)</span><input id="delay_min" type="number" min="0" step="0.5"></label>
+            <label class="field"><span>Delay between sites, max (s)</span><input id="delay_max" type="number" min="0" step="0.5"></label>
+            <label class="field"><span>Confirmation wait (s)</span><input id="success_wait" type="number" min="0" step="1"></label>
+            <label class="switch-row speed-switch"><input type="checkbox" id="block_resources"><span class="switch"></span><span>Skip images &amp; fonts <em>(faster)</em></span></label>
+          </div>
+          <div class="hint">More sites at the same time and shorter delays finish a list faster, but raise the chance of sites blocking you. With proxies, spreading sites across them helps.</div>
+        </details>
+      </div>
     </section>
 
     <!-- RIGHT: run -->
@@ -159,7 +183,7 @@
 <!-- file browser -->
 <div class="modal-bg" id="fileModal" hidden>
   <div class="modal glass">
-    <div class="modal-h"><h3>Choose a CSV</h3><button class="icon-btn" data-close="fileModal">✕</button></div>
+    <div class="modal-h"><h3 id="fileModalTitle">Choose a CSV</h3><button class="icon-btn" data-close="fileModal">✕</button></div>
     <div class="pathbar"><button class="btn small" id="upBtn">↑ Up</button><button class="btn small" id="homeBtn">Home</button><span id="dirLabel"></span></div>
     <div class="filelist" id="fileList"></div>
     <div class="modal-f">

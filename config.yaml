@@ -83,8 +83,10 @@ success_wait: 12      # seconds to wait for a confirmation after submitting
 concurrency: 1        # sites at the same time
 max_sites: 0          # 0 = no limit per run
 
-# Optional proxies, e.g. "http://user:pass@host:port" or "http://host:port". Rotated per site.
+# Optional proxies, e.g. "http://user:pass@host:port", "http://host:port" or "socks5://host:port".
+# Rotated per site. Can also be edited in the app under "Proxies (optional)".
 proxies: []
+# proxy_file: proxies.txt   # optional file with more proxies, one per line (# comments and blank lines ignored)
 
 dedupe_by_domain: true
 resume: true                 # skip URLs/domains already in the results CSV

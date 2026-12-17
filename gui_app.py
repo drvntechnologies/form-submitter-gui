@@ -92,6 +92,12 @@ def update_config_text(text: str, updates: dict, sender: dict | None = None) -> 
     for idx, line in enumerate(lines):
         if line is None:
             continue
+        # commented-out "# proxy_file: proxies.txt": turn it into the real key when a value is given
+        m_c = re.match(r"^#\s*(proxy_file)\s*:(.*)$", line)
+        if m_c and "proxy_file" in updates and "proxy_file" not in done and updates["proxy_file"] not in (None, ""):
+            out.append("proxy_file: " + _yaml_scalar(updates["proxy_file"]))
+            done.add("proxy_file")
+            continue
         m_top = re.match(r"^([A-Za-z_][\w]*)\s*:(.*)$", line)
         if m_top:
             key = m_top.group(1)
@@ -102,6 +108,24 @@ def update_config_text(text: str, updates: dict, sender: dict | None = None) -> 
             if key in updates and key not in done:
                 comment = _split_comment(m_top.group(2))
                 val = updates[key]
+                if isinstance(val, list):
+                    c = ("  " + comment.strip()) if comment.strip() else ""
+                    if not val:
+                        out.append(f"{key}: []{c}")
+                    else:
+                        out.append(f"{key}:{c}")
+                        out.extend(f"  - {_yaml_scalar(x)}" for x in val)
+                    done.add(key)
+                    # drop an old block list ("- item" lines) that belonged to this key
+                    for k in range(idx + 1, len(lines)):
+                        nxt = lines[k]
+                        if nxt is None:
+                            continue
+                        if nxt.lstrip().startswith("- ") or (nxt.startswith((" ", "\t")) and nxt.strip()):
+                            lines[k] = None
+                        else:
+                            break
+                    continue
                 if key in ("subject",) or not isinstance(val, str) or "\n" not in val:
                     out.append(f"{key}: {_yaml_scalar(val)}" + (("  " + comment.strip()) if comment.strip() else ""))
                 else:
@@ -148,7 +172,13 @@ def update_config_text(text: str, updates: dict, sender: dict | None = None) -> 
     for key, val in updates.items():
         if key in done:
             continue
-        if isinstance(val, str) and "\n" in val:
+        if isinstance(val, list):
+            if not val:
+                out.append(f"{key}: []")
+            else:
+                out.append(f"{key}:")
+                out.extend(f"  - {_yaml_scalar(x)}" for x in val)
+        elif isinstance(val, str) and "\n" in val:
             out.append(f"{key}: |")
             out.extend(("  " + l) if l else "" for l in val.split("\n"))
         else:
@@ -166,7 +196,17 @@ def save_config(updates: dict, sender: dict | None = None) -> None:
     # verify values round-trip
     check = yaml.safe_load(CONFIG_PATH.read_text(encoding="utf-8")) or {}
     for k, v in updates.items():
-        if isinstance(v, str) and (check.get(k) or "").rstrip("\n") != v.rstrip("\n"):
+        got = check.get(k)
+        if isinstance(v, list):
+            if [str(x) for x in (got or [])] != [str(x) for x in v]:
+                raise ValueError(f"could not save {k}")
+        elif isinstance(v, bool):
+            if bool(got) != v:
+                raise ValueError(f"could not save {k}")
+        elif isinstance(v, (int, float)):
+            if got is None or float(got) != float(v):
+                raise ValueError(f"could not save {k}")
+        elif isinstance(v, str) and (got or "").rstrip("\n") != v.rstrip("\n"):
             raise ValueError(f"could not save {k}")
 
 
@@ -209,6 +249,11 @@ def open_path(path: Path) -> str:
         return str(e)
 
 
+def read_results_header(path: Path) -> list[str]:
+    with open(path, newline="", encoding="utf-8") as f:
+        return next(csv.reader(f), [])
+
+
 def read_results(path: Path) -> list[dict]:
     if not path.exists():
         return []
@@ -222,6 +267,88 @@ def read_results(path: Path) -> list[dict]:
 # ---------------------------------------------------------------------------
 # run manager
 # ---------------------------------------------------------------------------
+SPEED_KEYS = {  # key: (label, minimum, integer?)
+    "concurrency": ("Sites at the same time", 1, True),
+    "delay_min": ("Shortest delay between sites", 0, False),
+    "delay_max": ("Longest delay between sites", 0, False),
+    "page_timeout": ("Page load timeout", 1, False),
+    "success_wait": ("Confirmation wait", 0, False),
+}
+
+
+def _proxy_file_count(pf) -> int | None:
+    if not pf:
+        return None
+    try:
+        path = resolve(str(pf))
+        return len(fs.read_proxy_file(path)) if path.exists() else -1
+    except Exception:
+        return -1
+
+
+def _num(v):
+    f = float(v)
+    return int(f) if f.is_integer() else f
+
+
+def coerce_extra(body: dict) -> tuple[dict, str]:
+    """Validate proxies / proxy file / speed settings coming from the GUI."""
+    up: dict = {}
+    if "proxies" in body:
+        raw = body["proxies"]
+        if isinstance(raw, str):
+            raw = raw.splitlines()
+        proxies = []
+        for x in raw or []:
+            x = str(x).strip()
+            if x and not x.startswith("#"):
+                proxies.append(x)
+        for x in proxies:
+            try:
+                fs.parse_proxy(x)
+            except Exception:
+                return {}, f"Can't read proxy: {x}"
+        up["proxies"] = proxies
+    if "proxy_file" in body:
+        pf = str(body.get("proxy_file") or "").strip()
+        if pf:
+            path = resolve(pf)
+            if not path.is_file():
+                return {}, f"Proxy file not found: {pf}"
+            for x in fs.read_proxy_file(path):
+                try:
+                    fs.parse_proxy(x)
+                except Exception:
+                    return {}, f"Can't read proxy in file: {x}"
+            try:
+                pf = str(path.relative_to(HERE))
+            except ValueError:
+                pf = str(path)
+        up["proxy_file"] = pf
+    for k, (label, lo, is_int) in SPEED_KEYS.items():
+        if k in body and body[k] not in (None, ""):
+            try:
+                v = _num(body[k])
+            except (TypeError, ValueError):
+                return {}, f"{label} must be a number."
+            if v < lo:
+                return {}, f"{label} must be at least {lo}."
+            if is_int and not isinstance(v, int):
+                return {}, f"{label} must be a whole number."
+            up[k] = v
+    if "block_resources" in body:
+        up["block_resources"] = bool(body["block_resources"])
+    cfg = fs.load_config(CONFIG_PATH)
+    dmin = up.get("delay_min", cfg.get("delay_min", 0))
+    dmax = up.get("delay_max", cfg.get("delay_max", 0))
+    try:
+        if float(dmin) > float(dmax):
+            return {}, "Shortest delay can't be larger than the longest delay."
+    except (TypeError, ValueError):
+        pass
+    return up, ""
+
+
 class Runner:
     def __init__(self):
         self.lock = threading.Lock()
@@ -368,6 +495,26 @@ class Runner:
         by_url = {}
         for r in rows:
             by_url[r.get("url", "")] = r
+        # Rows written by THIS run. With concurrency > 1 the "-> status" log lines carry no
+        # site name, so log-based status can land on the wrong row; the results CSV is exact.
+        run_rows = {}
+        before = getattr(self, "_results_before", None)
+        if before is not None and self.results_path.exists():
+            try:
+                with open(self.results_path, "rb") as f:
+                    f.seek(before)
+                    chunk = f.read().decode("utf-8", "replace")
+                import io as _io
+                if before == 0:
+                    new_rows = list(csv.DictReader(_io.StringIO(chunk)))
+                else:
+                    hdr = read_results_header(self.results_path)
+                    new_rows = list(csv.DictReader(_io.StringIO(chunk), fieldnames=hdr))
+                for r in new_rows:
+                    if r.get("url"):
+                        run_rows[r["url"]] = r
+            except Exception:
+                run_rows = {}
         for s in self.sites:
             r = by_url.get(s["url"])
             if r and s["status"] not in ("queued",):
@@ -381,6 +528,9 @@ class Runner:
                 s["error"] = r.get("error", "")
                 if s["status"] in ("working",) and self.state not in ("running", "stopping"):
                     s["status"] = r.get("status", s["status"])
+            rr = run_rows.get(s["url"])
+            if rr and rr.get("status"):
+                s["status"] = rr["status"]
 
     def stop(self) -> str:
         with self.lock:
@@ -565,8 +715,10 @@ class Handler(BaseHTTPRequestHandler):
             if not ok or path.suffix.lower() != ".png":
                 return self.send_error(403)
             return self._file(path, "image/png")
+        if p == "/api/proxy_file_count":
+            return self._json({"count": _proxy_file_count(q.get("path", [""])[0])})
         if p == "/api/list_csv":
-            return self._json(self.list_csv(q.get("dir", [""])[0]))
+            return self._json(self.list_csv(q.get("dir", [""])[0], q.get("kind", ["csv"])[0]))
         self.send_error(404)
 
     def do_POST(self):
@@ -616,6 +768,13 @@ class Handler(BaseHTTPRequestHandler):
                 "config_dry_run": bool(cfg.get("dry_run", True)),
                 "variants": len(cfg.get("message_variants") or []),
                 "delay_min": cfg.get("delay_min"), "delay_max": cfg.get("delay_max"),
+                "proxies": [x if isinstance(x, str) else json.dumps(x) for x in (cfg.get("proxies") or [])],
+                "proxy_file": cfg.get("proxy_file") or "",
+                "proxy_file_count": _proxy_file_count(cfg.get("proxy_file")),
+                "concurrency": cfg.get("concurrency", 1),
+                "page_timeout": cfg.get("page_timeout", 30),
+                "success_wait": cfg.get("success_wait", 12),
+                "block_resources": bool(cfg.get("block_resources", False)),
             },
             "csv_files": csvs,
             "project_dir": str(HERE),
@@ -638,6 +797,13 @@ class Handler(BaseHTTPRequestHandler):
             updates["captcha_mode"] = body["captcha_mode"]
         if "input_csv" in body and body["input_csv"]:
             updates["input_csv"] = body["input_csv"]
+        extra, err = coerce_extra(body)
+        if err:
+            return err
+        if "proxy_file" in extra and extra["proxy_file"] == "" and not fs.load_config(CONFIG_PATH).get("proxy_file") \
+                and not re.search(r"^proxy_file\s*:", CONFIG_PATH.read_text(encoding="utf-8") if CONFIG_PATH.exists() else "", re.M):
+            extra.pop("proxy_file")  # don't add an empty proxy_file line if it was never set
+        updates.update(extra)
         if isinstance(body.get("sender"), dict):
             sender = {k: str(v) for k, v in body["sender"].items() if k in SENDER_KEYS}
         if body.get("save_settings", True) and (updates or sender):
@@ -738,7 +904,8 @@ class Handler(BaseHTTPRequestHandler):
         dest.write_text(content, encoding="utf-8")
         return {"ok": True, "path": str(dest.relative_to(HERE))}
 
-    def list_csv(self, d):
+    def list_csv(self, d, kind="csv"):
+        exts = (".txt", ".list", ".csv") if kind == "proxy" else (".csv",)
         base = Path(d).expanduser() if d else HERE
         if not base.is_dir():
             base = HERE
@@ -749,7 +916,7 @@ class Handler(BaseHTTPRequestHandler):
                     continue
                 if p.is_dir():
                     items.append({"name": p.name, "path": str(p), "dir": True})
-                elif p.suffix.lower() == ".csv":
+                elif p.suffix.lower() in exts:
                     items.append({"name": p.name, "path": str(p), "dir": False})
         except PermissionError:
             pass
