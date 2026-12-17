@@ -1,0 +1,14 @@
+name,category,address,phone,website,rating,reviews
+Franklin Barbecue,Barbecue restaurant,"900 E 11th St, Austin, TX 78702",(512) 653-1187,https://franklinbbq.com,4.7,12000
+Lou Malnati's Pizzeria,Pizza restaurant,"439 N Wells St, Chicago, IL 60654",(312) 828-9800,https://www.loumalnatis.com,4.6,8000
+The Jayson Company,Water treatment service,"NJ",,https://www.jaysoncompany.com,4.8,100
+Efficient Air & Heating,HVAC contractor,"Coral Springs, FL",,https://www.efficientair.com,4.9,200
+Austin Laser Dentist,Dentist,"North Austin, TX",,https://austinlaserdentist.com,4.9,300
+Parker & Sons,HVAC contractor,"3636 E Anne St, Phoenix, AZ 85040",,https://www.parkerandsons.com,4.8,5000
+Abacus Plumbing Air Conditioning & Electric,Plumber,"Austin, TX",(512) 943-7070,https://www.abacusplumbing.com,4.8,4000
+Dalworth Clean,Carpet cleaning service,"Dallas, TX",,https://www.dalworth.com,4.7,3000
+Baker Brothers Plumbing,Plumber,"Dallas, TX",214-296-2136,https://bakerbrothersplumbing.com,4.8,6000
+Todd Harris Company,Pool cleaning service,"NJ",,https://www.toddharris.com,4.6,150
+Radio Coffee & Beer,Coffee shop,"4204 Manchaca Rd, Austin, TX 78704",(512) 394-7844,https://www.radiocoffeeandbeer.com,4.6,3000
+Katz's Delicatessen,Deli,"205 E Houston St, New York, NY 10002",(212) 254-2246,https://www.katzsdelicatessen.com,4.5,30000
+Franklin Barbecue (dup),Barbecue restaurant,"900 E 11th St, Austin, TX 78702",(512) 653-1187,https://www.franklinbbq.com/menu,4.7,12000

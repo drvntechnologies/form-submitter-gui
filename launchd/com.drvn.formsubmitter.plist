@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>com.drvn.formsubmitter</string>
+  <!-- Change the paths below to where you put this folder. -->
+  <key>ProgramArguments</key>
+  <array>
+    <string>/Users/USER/form-submitter/run.sh</string>
+    <!-- Leave out the live flag to keep it a dry run. -->
+    <string>--dry-run</string>
+  </array>
+  <key>WorkingDirectory</key>
+  <string>/Users/USER/form-submitter</string>
+  <!-- Run every day at 9:00 (Mac local time). Remove this block if you only want it at login. -->
+  <key>StartCalendarInterval</key>
+  <dict>
+    <key>Hour</key><integer>9</integer>
+    <key>Minute</key><integer>0</integer>
+  </dict>
+  <key>StandardOutPath</key>
+  <string>/Users/USER/form-submitter/results/launchd.log</string>
+  <key>StandardErrorPath</key>
+  <string>/Users/USER/form-submitter/results/launchd.err.log</string>
+  <key>RunAtLoad</key>
+  <false/>
+</dict>
+</plist>

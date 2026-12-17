@@ -1,0 +1,12 @@
+.venv/
+venv/
+__pycache__/
+*.pyc
+.DS_Store
+results/
+screenshots/
+gui-screenshots/
+browser_profile/
+*.log
+sites.csv
+tests/submissions.jsonl

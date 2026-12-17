@@ -1,0 +1,94 @@
+# ---------------------------------------------------------------
+# Form submitter settings. Lines starting with # are comments.
+# ---------------------------------------------------------------
+
+# Your list of websites. The Google Maps scraper output works as-is.
+input_csv: sites.csv
+# Column that holds the website. If missing, "url" (then website_url, site) is used.
+url_column: website
+name_column: name
+
+# Per-site pitch: if your CSV has a pitch column, each site gets its own message from that row.
+#   auto        = use the first column named pitch, message, body, pitch_text, pitch_message,
+#                 message_body, custom_message, custom_pitch, outreach_message, email_body or email_message
+#   <name>      = use this column
+#   none        = ignore pitch columns and always use the default message below
+# Rows with an empty pitch use the default message. Placeholders like {name} work inside a pitch too.
+pitch_column: auto
+# Same idea for the subject line (auto looks for pitch_subject, message_subject, subject_line, email_subject).
+pitch_subject_column: auto
+
+results_csv: results/results.csv
+captcha_sites_csv: results/captcha_sites.csv
+screenshot_dir: screenshots
+
+# Dry run = fill the form and take a screenshot, but DO NOT submit.
+# Set to false (or run with --live) only when you have checked the screenshots.
+dry_run: true
+
+# Your details, used to fill the forms.
+sender:
+  first_name: Cameron
+  last_name: Tarbell
+  full_name: Cameron Tarbell
+  email: you@example.com
+  phone: "+1 555 555 0100"
+  company: DRVN
+  website: https://drvnweb.com
+  zip: ""
+  city: ""
+  state: ""
+  address: ""
+
+# Message. Placeholders: any column from the CSV ({name}, {category}, {address}, {phone}...),
+# plus {domain}, {city} (guessed from the address if there is no city column),
+# and your details as {sender_full_name}, {sender_company}, {sender_website}, {sender_email}, {sender_phone}.
+subject: "Quick question about {name}'s website"
+message: |
+  Hi {name},
+
+  I came across {name} while looking at {category} businesses in {city}. I run DRVN, and we help local businesses get more calls and customers from their website.
+
+  Would you be open to a quick look at what we could improve on your site? Happy to send over a few ideas, no strings attached.
+
+  Thanks,
+  {sender_full_name}
+  {sender_company} - {sender_website}
+
+# Optional extra versions of the message. They are rotated (or picked at random).
+message_variants: []
+#  - subject: "Idea for {name}"
+#    message: |
+#      Hi there, ...
+variant_mode: rotate   # rotate | random
+
+# Dropdowns: pick the first option containing one of these words, else the first real option.
+select_preferences: [general, other, website, inquiry, enquiry, question, information, sales, marketing]
+# Tick optional consent/privacy checkboxes too (required ones are always ticked).
+check_optional_consent: false
+
+# CAPTCHA handling (captchas are never solved automatically):
+#   skip   = record the site as captcha_skipped and move on
+#   manual = open a visible browser window, fill the form, and wait for YOU to solve the captcha, then submit
+captcha_mode: skip
+manual_captcha_timeout: 120     # seconds to wait for you
+manual_captcha_at_end: true     # do all captcha sites at the end, so unattended sites finish first
+
+# Pacing
+delay_min: 8          # seconds between sites (random)
+delay_max: 20
+page_timeout: 30      # seconds to load a page
+action_timeout: 10
+success_wait: 12      # seconds to wait for a confirmation after submitting
+concurrency: 1        # sites at the same time
+max_sites: 0          # 0 = no limit per run
+
+# Optional proxies, e.g. "http://user:pass@host:port" or "http://host:port". Rotated per site.
+proxies: []
+
+dedupe_by_domain: true
+resume: true                 # skip URLs/domains already in the results CSV
+retry_statuses: []           # e.g. [error] to retry failed sites on the next run
+rerun_dry_runs_when_live: true  # in live mode, sites that only got a dry run are processed again
+block_resources: false       # true = don't load images/fonts (faster)
+headless: true
